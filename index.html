@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Хто виїде наступним? Київ, літо й осінь 2026</title>
+<meta name="description" content="Навчальна модель: як умови в місті й рішення знайомих поширюють намір виїхати серед 1000 умовних киян. Модель, а не прогноз.">
+<meta name="theme-color" content="#f3f4f5">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;700&family=Golos+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="survey.css">
+<style>
+/*
+ * Концепція: місто мовою графіків відключень. Кожна людина — клітинка, як година в графіку:
+ * жовта — думає про виїзд через умови, коралова — слідом за знайомими, сіра — ні.
+ * Умови пояснюють титри посеред мапи (мапа блякне → текст → текст зникає → мапа змінюється).
+ * Поширення через знайомих — без тексту: анімація кроками, повзунок часу і лічильники під мапою.
+ * Бічна панель з'являється лише у вільній грі. Unbounded — титри й числа, Golos Text — решта.
+ */
+:root{
+  --page:#f3f4f5;--land:#ffffff;--edge:#cfd5da;--river:#9cc3df;--idle:#dde2e6;
+  --ink:#15191d;--muted:#5a6670;--faint:#87929b;--rule:#d9dee2;
+  --light:#f6c400;--light-ink:#7a5f00;--peer:#ef7c66;--peer-ink:#b5482f;
+  --display:"Unbounded",system-ui,sans-serif;--text:"Golos Text",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ease:cubic-bezier(.22,.7,.2,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--ink)}
+body{font:400 17px/1.55 var(--text);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+h1,h2,p{margin:0}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+
+.top{position:fixed;inset:0 0 auto 0;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px clamp(16px,3vw,36px);z-index:5;pointer-events:none}
+.top > *{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:10px;font:500 15px/1 var(--display);letter-spacing:-.01em}
+.brand i{display:grid;grid-template-columns:repeat(3,6px);gap:2px}
+.brand i b{width:6px;height:6px;background:var(--idle)}
+.brand i b:nth-child(2){background:var(--light)}.brand i b:nth-child(3){background:var(--peer)}
+.top-right{display:flex;align-items:center;gap:14px;font-size:14px;color:var(--muted)}
+.pause{border:1.5px solid var(--ink);background:var(--land);border-radius:0;min-height:40px;padding:6px 14px;cursor:pointer;font-weight:500}
+.pause:hover{background:var(--ink);color:#fff}
+
+/* сцена: в історії — лише мапа і стрічка під нею; у вільній грі — мапа + панель */
+.stage{min-height:100svh;display:grid;grid-template-columns:1fr;justify-items:center;align-content:center;padding:62px clamp(12px,3vw,36px) 20px;gap:clamp(20px,3vw,48px)}
+body.play .stage{grid-template-columns:minmax(0,1.4fr) minmax(320px,.9fr);align-items:start;justify-items:stretch;align-content:start}
+@media (max-width:920px){body.play .stage{grid-template-columns:1fr}}
+
+.map{position:relative;margin:0;width:min(100%,calc(100svh - 330px))}
+body.play .map{width:100%}
+@media (max-width:600px){.map{width:100%}}
+.map svg{display:block;width:100%;height:auto;transition:opacity .7s var(--ease),filter .7s var(--ease)}
+.map.dim svg{opacity:.13;filter:saturate(.4)}
+.credit{text-align:right;font-size:12px;color:var(--faint)}
+
+/* титр посеред мапи */
+.caption{position:absolute;inset:0;display:grid;place-items:center;padding:0 4%;pointer-events:none}
+.caption .box{width:min(860px,100%);text-align:center;opacity:0;transform:translateY(14px);transition:opacity .6s var(--ease),transform .6s var(--ease)}
+.caption.on .box{opacity:1;transform:none}
+.caption.interactive{pointer-events:auto}
+.caption .say{font:500 clamp(22px,3vw,42px)/1.22 var(--display);letter-spacing:-.025em;text-wrap:balance;max-width:20ch;margin:0 auto}
+.caption .sub{font-size:clamp(16px,1.4vw,19px);color:var(--muted);margin:18px auto 0;line-height:1.5;max-width:44ch}
+.caption .actions{justify-content:center;margin-top:26px}
+.sw{display:inline-block;width:.62em;height:.62em;margin:0 .18em .06em 0;vertical-align:baseline}
+
+/* 24 години — як у графіку відключень */
+.hours{display:grid;grid-template-columns:repeat(24,1fr);gap:3px;margin:26px auto 0;max-width:min(560px,86vw)}
+.hours i{aspect-ratio:1;background:var(--light);transition:background .5s var(--ease)}
+.hours i.off{background:#3a4148}
+.hours-axis{display:flex;justify-content:space-between;font-size:12px;color:var(--faint);max-width:min(560px,86vw);margin:6px auto 0}
+
+/* клітинки */
+.d{fill:var(--idle);transition:fill .6s var(--ease)}
+.d.cond{fill:var(--light)}.d.peer{fill:var(--peer)}
+.ring{fill:none;stroke-width:2.5;transform-box:fill-box;transform-origin:center;animation:ring 1.3s var(--ease) forwards}
+@keyframes ring{from{opacity:.8;transform:scale(.8)}to{opacity:0;transform:scale(2.4)}}
+.link{stroke:var(--peer);stroke-width:2.2;fill:none;opacity:.85;animation:draw .8s var(--ease) forwards}
+.link.old{opacity:.2;stroke-width:1.3;animation:none;stroke-dashoffset:0!important}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+/* стрічка під мапою: лічильники, повзунок часу, підсумок */
+.strip{width:min(100%,760px);display:grid;gap:14px;transition:opacity .5s}
+body.play .strip{display:none}
+.strip.dim{opacity:.25}
+.counts{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 28px;align-items:baseline}
+.counts div{display:flex;align-items:baseline;gap:8px;color:var(--muted);font-size:15px}
+.counts b{font:500 28px/1 var(--display);letter-spacing:-.03em;color:var(--ink);transition:color .3s}
+.counts .c b{color:var(--light-ink)}.counts .p b{color:var(--peer-ink)}
+.timeline{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;font-size:14px;color:var(--muted)}
+.timeline.off{visibility:hidden}
+.end{display:flex;flex-wrap:wrap;gap:14px 28px;justify-content:center;align-items:center;text-align:left}
+@media (max-width:700px){.end{text-align:center}}
+.end p{color:var(--muted);max-width:52ch}
+.end p b{color:var(--ink);font-weight:600}
+
+/* повзунки — ряд клітинок */
+input.cells{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;margin:0;cursor:pointer;--p:0%}
+input.cells::-webkit-slider-runnable-track{height:14px;background:repeating-linear-gradient(90deg,transparent 0 calc(var(--cell) - 3px),var(--page) calc(var(--cell) - 3px) var(--cell)),linear-gradient(90deg,#4a535b 0 var(--p),var(--idle) var(--p))}
+input.cells::-moz-range-track{height:14px;background:repeating-linear-gradient(90deg,transparent 0 calc(var(--cell) - 3px),var(--page) calc(var(--cell) - 3px) var(--cell)),linear-gradient(90deg,#4a535b 0 var(--p),var(--idle) var(--p))}
+input.cells::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:30px;margin-top:-8px;background:var(--ink);border:3px solid var(--land);box-shadow:0 0 0 1.5px var(--ink)}
+input.cells::-moz-range-thumb{width:18px;height:26px;border-radius:0;background:var(--ink);border:3px solid var(--land)}
+
+/* кнопки: прямокутні, як клітинки */
+.actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.btn{appearance:none;cursor:pointer;border-radius:0;min-height:52px;padding:12px 24px;font-weight:600;border:2px solid var(--ink);transition:background .15s,color .15s,box-shadow .15s,transform .15s}
+.btn.main{background:var(--ink);color:#fff}
+.btn.main:hover{box-shadow:4px 4px 0 var(--light);transform:translate(-2px,-2px)}
+.btn.alt{background:var(--land)}
+.btn.alt:hover{box-shadow:4px 4px 0 var(--idle);transform:translate(-2px,-2px)}
+.btn:active{transform:none;box-shadow:none}
+@media (max-width:600px){.actions .btn{flex:1 1 100%}}
+
+/* панель вільної гри */
+.side{display:none}
+body.play .side{display:flex;flex-direction:column;gap:22px;padding-top:6px;animation:slide .6s var(--ease) both}
+body.play .side .actions{justify-content:flex-start}
+@keyframes slide{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+.side h2{font:500 clamp(24px,2.1vw,30px)/1.18 var(--display);letter-spacing:-.02em;text-wrap:balance}
+.side .lead{color:var(--muted);max-width:42ch}
+.side .lead b{color:var(--ink);font-weight:600}
+.side .counts{justify-content:flex-start}
+.sliders{display:grid;gap:20px}
+.sl{display:grid;gap:4px}
+.sl label{display:flex;justify-content:space-between;gap:12px;font-weight:600}
+.sl output{font-weight:500;color:var(--muted);white-space:nowrap}
+.sl .ends{display:flex;justify-content:space-between;font-size:13px;color:var(--faint)}
+.sl .what{font-size:14px;line-height:1.4;color:var(--muted);margin-bottom:4px}
+body.play .side .actions.next{padding-top:6px;border-top:1px solid var(--idle)}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .link{stroke-dashoffset:0!important}
+}
+@media (max-width:600px){.top-right .tag{display:none}.caption .sub{margin-top:10px}.hours{gap:2px}.counts b{font-size:22px}}
+.debug{position:fixed;right:8px;bottom:8px;background:var(--ink);color:#fff;font-size:11px;padding:4px 8px;opacity:.75;z-index:9}
+.hidden{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><i aria-hidden="true"><b></b><b></b><b></b></i>Хто виїде наступним?</div>
+  <div class="top-right"><span class="tag">Модель, а не прогноз</span><button class="pause hidden" id="pause" aria-pressed="false">Пауза</button></div>
+</header>
+
+<main class="stage">
+  <figure class="map" id="mapWrap">
+    <svg id="map" role="img" aria-labelledby="mapTitle"><title id="mapTitle">Мапа Києва: 1000 умовних людей</title></svg>
+    <figcaption class="credit">Мапа: © OpenStreetMap contributors</figcaption>
+    <div class="caption" id="caption"><div class="box" id="captionBox"></div></div>
+  </figure>
+
+  <section class="strip" id="strip" aria-label="Лічильники і час">
+    <div class="counts" id="counts"></div>
+    <div class="timeline off" id="timeline">
+      <span>Літо</span>
+      <input type="range" class="cells" id="time" min="0" max="1" step="1" value="0" aria-label="Час: від літа до осені">
+      <span>Осінь</span>
+    </div>
+    <div class="end hidden" id="end"></div>
+  </section>
+
+  <section class="side" id="side" aria-label="Вільна гра"></section>
+</main>
+<section class="survey hidden" id="survey" aria-label="Анкета"></section>
+<p class="sr" id="srCaption" aria-live="polite"></p>
+<div id="debug" class="debug hidden"></div>
+
+<script src="model/kyiv_model.js"></script>
+<script src="model/game_budget.js"></script>
+<script src="model/scenario_modes.js"></script>
+<script src="ab_config.js"></script>
+<script src="kyiv_map.js"></script>
+<script src="survey_config.js"></script>
+<script src="survey.js"></script>
+<script>
+'use strict';
+/*
+ * A/B-версія гри (№5). Модель — №4 (kyiv_model.js), без змін. Версії: A = базовий сценарій (λ ×1), B = гострий (λ ×1,7).
+ * Обидві версії — ті самі 1000 людей і мережа (ab_config.js, choose_ab_seed.js). Гравець версію не бачить.
+ * Порядок: титри про літо й осінь → поширення кроками (без тексту; повзунок часу) → вільна гра з повзунками → [частина B анкети №6].
+ * Анкета — survey.js: бере перший екран (згода, частина A), а через хук window.KYIV_AB_HOOKS.onPlayEnd(session)
+ * — кнопку «Перейти до запитань» у вільній грі (частина B). Без хука (анкету вже пройдено) кнопки немає.
+ * Повзунки: ліворуч найкраще, праворуч найгірше (значення input = 10 − бали моделі).
+ */
+const M = window.KyivModel, Modes = window.KyivScenarioModes, AB = window.KYIV_AB, MAP = window.KYIV_MAP;
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const DEBUG = params.get('debug') === '1';
+const SPEED = DEBUG && params.get('speed') ? Number(params.get('speed')) : 1;   // лише для перевірки
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- версія (arm)
+function pickArm() {
+  const v = (params.get('v') || '').toUpperCase();
+  if (v === 'A' || v === 'B') return v;
+  try { const s = localStorage.getItem('kyiv_ab_arm'); if (s === 'A' || s === 'B') return s; } catch (e) {}
+  const a = crypto.getRandomValues(new Uint8Array(1))[0] % 2 ? 'B' : 'A';
+  try { localStorage.setItem('kyiv_ab_arm', a); } catch (e) {}
+  return a;
+}
+const ARM = pickArm();
+const REGIME = AB.versions.arms[ARM].model_regime;
+const SESSION = window.KYIV_AB_SESSION = { arm: ARM, seed: AB.versions.seed, events: [] };
+const log = (e) => SESSION.events.push({ t: Date.now(), e });
+if (DEBUG) { $('debug').textContent = `версія ${ARM}, ${REGIME}, seed ${AB.versions.seed}`; $('debug').classList.remove('hidden'); }
+
+// ---------- модель
+const BASE = M.applyRegime(AB.config, REGIME);
+const POP = M.buildPopulation(BASE), NET = M.buildNetwork(BASE);
+const N = POP.n;
+const neighbors = (i) => NET.neighbors.subarray(NET.offsets[i], NET.offsets[i + 1]);
+const run = (cfg) => M.simulate(cfg, POP, NET);
+const SUMMER = run(BASE);
+const AUTUMN = run(M.applyScenario(BASE, 'autumn_2026'));
+const LAST = 1 + AUTUMN.rounds;                // кроки часу: 0 — літо, 1 — осінь (умови), 2… — поширення через знайомих
+
+// Реальні одиниці (4_model/inputs/kyiv_2026_conditions.csv)
+const FACTORS = [
+  { id: 'security_conditions', name: 'Безпека', what: 'Скільки годин на місяць у Києві звучить повітряна тривога.', unit: 'год/міс', worst: 242.7, best: 5.5, dec: 0 },
+  { id: 'power_heat', name: 'Світло і тепло', what: 'Скільки годин на добу в середньому немає світла.', unit: 'год/добу', worst: 19.5, best: 0, dec: 1 },
+  { id: 'economic_security', name: 'Гроші й робота', what: 'Яка частка киян має дохід, нижчий за прожитковий мінімум.', unit: '%', worst: 100, best: 0, dec: 0 },
+  { id: 'housing_conditions', name: 'Житло', what: 'Яка частка киян живе в незадовільних житлових умовах.', unit: '%', worst: 100, best: 0, dec: 0 },
+];
+const levelsOf = (cfg) => Object.fromEntries(FACTORS.map((f) => [f.id, cfg.factors[f.id].level]));
+const L_SUMMER = levelsOf(BASE), L_AUTUMN = levelsOf(M.applyScenario(BASE, 'autumn_2026'));
+const real = (f, level) => f.worst - level / 100 * (f.worst - f.best);
+const fmt = (x, d) => x.toFixed(d).replace('.', ',');
+const realTxt = (f, level) => fmt(real(f, level), f.dec).replace(/,0$/, '') + (f.unit === '%' ? '%' : ' ' + f.unit);
+const ALERTS_SUMMER = Math.round(real(FACTORS[0], L_SUMMER.security_conditions)), ALERTS_AUTUMN = Math.round(real(FACTORS[0], L_AUTUMN.security_conditions));
+const DARK_HOURS = Math.round(real(FACTORS[1], L_AUTUMN.power_heat));
+
+// ---------- мапа з клітинок
+const svg = $('map'), NS = 'http://www.w3.org/2000/svg';
+svg.setAttribute('viewBox', `-10 -10 ${MAP.width + 20} ${MAP.height + 20}`);
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; };
+const defs = el('defs', {});
+const clip = el('clipPath', { id: 'city' }, defs); el('path', { d: MAP.outline, 'clip-rule': 'evenodd' }, clip);
+el('path', { d: MAP.outline, style: 'fill:var(--land);stroke:var(--edge)', 'stroke-width': 2, 'fill-rule': 'evenodd', 'stroke-linejoin': 'round' });
+const rg = el('g', { 'clip-path': 'url(#city)' });
+MAP.river.forEach((d) => el('path', { d, fill: 'none', style: 'stroke:var(--river)', 'stroke-width': 13, 'stroke-linejoin': 'round' }, rg));
+const linkLayer = el('g', {}), dotLayer = el('g', {}), ringLayer = el('g', {});
+const S = MAP.dot_spacing * 0.78, H2 = S / 2;
+const dots = MAP.points.slice(0, N).map((p) => el('rect', { x: p[0] - H2, y: p[1] - H2, width: S, height: S, class: 'd' }, dotLayer));
+
+let shown = new Uint8Array(N);               // 0 — ні, 1 — через умови, 2 — через знайомих
+const count = (s, v) => s.reduce((a, x) => a + (v === undefined ? (x > 0) : (x === v)), 0);
+function countsHTML() {
+  return `<div><b>${count(shown)}</b>з 1000 думають про виїзд</div>
+    <div class="c"><b>${count(shown, 1)}</b><span><i class="sw" style="background:var(--light)"></i>через умови</span></div>
+    <div class="p"><b>${count(shown, 2)}</b><span><i class="sw" style="background:var(--peer)"></i>через знайомих</span></div>`;
+}
+function paint(state, fresh) {
+  for (let i = 0; i < N; i++) { const c = dots[i].classList; c.toggle('cond', state[i] === 1); c.toggle('peer', state[i] === 2); }
+  if (fresh && !REDUCED) for (const i of fresh) {
+    const p = MAP.points[i], ring = el('rect', { x: p[0] - H2 * 1.4, y: p[1] - H2 * 1.4, width: S * 1.4, height: S * 1.4, class: 'ring', style: `stroke:var(${state[i] === 2 ? '--peer' : '--light'})` }, ringLayer);
+    ring.addEventListener('animationend', () => ring.remove());
+  }
+  shown = state.slice();
+  $('counts').innerHTML = countsHTML();
+  if ($('sideCounts')) $('sideCounts').innerHTML = countsHTML();
+}
+function stateFromRun(res, uptoRound) {
+  const s = new Uint8Array(N);
+  for (let i = 0; i < N; i++) { const r = res.intent_round[i]; if (r === 0) s[i] = 1; else if (r > 0 && r <= uptoRound) s[i] = 2; }
+  return s;
+}
+const SUMMER_STATE = stateFromRun(SUMMER, Infinity);
+function stateAt(k) {                          // стан на кроці часу k
+  if (k <= 0) return SUMMER_STATE.slice();
+  const s = stateFromRun(AUTUMN, k - 1);
+  for (let i = 0; i < N; i++) if (!s[i] && SUMMER_STATE[i]) s[i] = SUMMER_STATE[i];   // хто вирішив улітку, лишається
+  return s;
+}
+function linksFor(k, animate) {                // лінії від знайомих, які вирішили раніше, до тих, хто вирішив на кроці k
+  linkLayer.textContent = '';
+  if (k < 2) return;
+  const before = stateAt(k - 1), now = stateAt(k);
+  for (let i = 0; i < N; i++) if (now[i] && !before[i]) for (const j of neighbors(i)) if (before[j]) {
+    const a = MAP.points[j], b = MAP.points[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: 'link' + (animate ? '' : ' old'), style: `stroke-dasharray:${len};stroke-dashoffset:${animate ? len : 0}` }, linkLayer);
+  }
+}
+let step = -1;
+function setStep(k, animate) {
+  const before = shown.slice(), s = stateAt(k);
+  const fresh = []; for (let i = 0; i < N; i++) if (s[i] && !before[i]) fresh.push(i);
+  linksFor(k, animate);
+  paint(s, animate ? fresh : null);
+  step = k; const t = $('time'); t.value = k; t.style.setProperty('--p', (k / LAST * 100) + '%');
+  log('step_' + k);
+}
+
+// ---------- титри (лише про умови)
+const story = { token: 0, paused: false };
+const CANCEL = Symbol('cancel');
+async function wait(ms) {
+  const tok = story.token; let left = ms * SPEED;
+  while (left > 0) {
+    const st = Math.min(100, left);
+    await new Promise((r) => setTimeout(r, st));
+    if (tok !== story.token) throw CANCEL;
+    if (!story.paused) left -= st;
+  }
+}
+const plain = (h) => h.replace(/<[^>]+>/g, '');
+const readMs = (h) => Math.max(2200, 900 + plain(h).length * 40);
+function showCaption(html, { interactive = false } = {}) {
+  $('captionBox').innerHTML = html;
+  $('srCaption').textContent = plain(html);
+  $('caption').classList.toggle('interactive', interactive);
+  $('mapWrap').classList.add('dim'); $('strip').classList.add('dim'); $('caption').classList.add('on');
+}
+function hideCaption() { $('caption').classList.remove('on', 'interactive'); $('mapWrap').classList.remove('dim'); $('strip').classList.remove('dim'); }
+async function say(text, { extra = '', hold = 0, onShow = null } = {}) {
+  showCaption(`<p class="say">${text}</p>${extra}`);
+  if (onShow) onShow();
+  await wait(readMs(text) + hold);
+  hideCaption();
+  await wait(500);
+}
+const hoursHTML = () => `<div class="hours" aria-hidden="true">${'<i></i>'.repeat(24)}</div><div class="hours-axis" aria-hidden="true"><span>00:00</span><span>12:00</span><span>24:00</span></div>`;
+
+// ---------- історія
+function setPause(visible) { $('pause').classList.toggle('hidden', !visible); story.paused = false; $('pause').textContent = 'Пауза'; $('pause').setAttribute('aria-pressed', 'false'); }
+$('pause').onclick = () => {
+  story.paused = !story.paused;
+  $('pause').textContent = story.paused ? 'Продовжити' : 'Пауза'; $('pause').setAttribute('aria-pressed', story.paused);
+  log(story.paused ? 'pause' : 'resume');
+};
+$('time').max = LAST;
+$('time').style.setProperty('--cell', (100 / (LAST + 1)) + '%');
+$('time').oninput = (e) => {                    // гравець сам рухає час: автопоказ зупиняється
+  story.token++; setPause(false); hideCaption();
+  setStep(Number(e.target.value), false);
+  showEnd();
+};
+
+function resetMap() { linkLayer.textContent = ''; paint(new Uint8Array(N)); step = -1; $('timeline').classList.add('off'); $('end').classList.add('hidden'); }
+function showIntro() {
+  story.token++; document.body.classList.remove('play'); setPause(false); resetMap();
+  showCaption(`<p class="say">1000 киян. Літо й осінь 2026 року.</p>
+    <p class="sub">Подивіться, що змушує людей думати про виїзд: умови в місті чи рішення знайомих. Це займе менше хвилини.</p>
+    <div class="actions"><button class="btn main" id="start">Почати</button></div>`, { interactive: true });
+  $('start').onclick = playStory;
+}
+
+async function playStory() {
+  story.token++; document.body.classList.remove('play'); log('story_start');
+  hideCaption(); resetMap(); setPause(true);
+  try {
+    await wait(500);
+    await say('Це Київ влітку 2026 року. Кожна клітинка — одна людина.');
+    await say('Тривоги бувають, але світло є всі 24 години.', { extra: hoursHTML(), hold: 400 });
+    $('timeline').classList.remove('off');
+    setStep(0, true);
+    await wait(1800);
+    await say(`<i class="sw" style="background:var(--light)"></i>Жовті думають про виїзд через умови в місті. <i class="sw" style="background:var(--peer)"></i>Коралові — тому що так вирішили їхні знайомі.`, { hold: 500 });
+    await say('Настає осінь.');
+    await say(`Тривог утричі більше: ${ALERTS_SUMMER} → ${ALERTS_AUTUMN} годин на місяць.`, { hold: 250 });
+    await say(`Світла немає в середньому ${DARK_HOURS} годин на добу.`, {
+      extra: hoursHTML(), hold: 1400,
+      onShow: () => { const cells = [...document.querySelectorAll('.hours i')]; for (let k = 0; k < DARK_HOURS; k++) setTimeout(() => cells[23 - k] && cells[23 - k].classList.add('off'), (600 + k * 150) * SPEED); },
+    });
+    // далі — без тексту: умови, потім знайомі, крок за кроком
+    for (let k = 1; k <= LAST; k++) { setStep(k, true); await wait(k === 1 ? 2000 : 1300); }
+    await wait(500);
+    setPause(false); showEnd();
+  } catch (e) { if (e !== CANCEL) throw e; }
+}
+function showEnd() {
+  if (!$('end').classList.contains('hidden')) return;
+  log('summary');
+  const fin = stateAt(LAST), total = count(fin), c = count(fin, 1), p = count(fin, 2);
+  $('end').innerHTML = `<p>Без впливу знайомих було б <b>${c}</b>, а не <b>${total}</b>.<br>Це модель, а не прогноз: намір ще не означає переїзд.</p>
+    <div class="actions"><button class="btn main" id="next">Далі</button><button class="btn alt" id="again">Переглянути ще раз</button></div>`;
+  $('end').classList.remove('hidden');
+  $('end').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  $('again').onclick = () => { log('replay'); playStory(); };
+  $('next').onclick = showPlay;
+}
+const surveyHook = () => { const h = window.KYIV_AB_HOOKS; return h && typeof h.onPlayEnd === 'function' ? h.onPlayEnd : null; };
+function toSurvey() { log('to_survey'); const hook = surveyHook(); if (hook) hook(SESSION); }
+
+// ---------- вільна гра: з'являється бічна панель
+const play = { units: null };
+function showPlay() {
+  story.token++; setPause(false); hideCaption(); linkLayer.textContent = ''; log('play');
+  document.body.classList.add('play');
+  const startUnits = Modes.unitsOf(BASE, L_AUTUMN);
+  play.units = play.units || { ...startUnits };
+  $('side').innerHTML = `<h2>А якби умови були іншими?</h2>
+    <p class="lead">Ліворуч — найкраще, що було в Києві у 2022–2026 роках, праворуч — найгірше. Починаємо з осені 2026.</p>
+    <div class="counts" id="sideCounts"></div>
+    <p class="lead" id="delta"></p>
+    <div class="sliders">${FACTORS.map((f) => `<div class="sl"><label for="s_${f.id}">${f.name}<output id="o_${f.id}" for="s_${f.id}"></output></label>
+      <p class="what" id="w_${f.id}">${f.what}</p>
+      <input type="range" class="cells" id="s_${f.id}" min="0" max="10" step="0.1" value="${10 - play.units[f.id]}" style="--cell:10%" aria-describedby="w_${f.id}">
+      <div class="ends" aria-hidden="true"><span>найкраще: ${realTxt(f, 100)}</span><span>найгірше: ${realTxt(f, 0)}</span></div></div>`).join('')}</div>
+    <div class="actions"><button class="btn alt" id="toAutumn">Повернути осінь</button><button class="btn alt" id="toSummer">Поставити як улітку</button></div>
+    ${surveyHook() ? '<div class="actions next"><button class="btn main" id="toSurvey">Перейти до запитань</button></div>' : ''}`;
+  FACTORS.forEach((f) => { $('s_' + f.id).oninput = (e) => { play.units[f.id] = 10 - Number(e.target.value); recompute(); }; });
+  if ($('toSurvey')) $('toSurvey').onclick = toSurvey;
+  $('toAutumn').onclick = () => setUnits(startUnits);
+  $('toSummer').onclick = () => setUnits(Modes.unitsOf(BASE, L_SUMMER));
+  recompute();
+}
+function setUnits(u) { play.units = { ...u }; FACTORS.forEach((f) => { $('s_' + f.id).value = 10 - u[f.id]; }); recompute(); }
+let logTimer = null;
+function recompute() {
+  const r = Modes.applyMode(BASE, 'free', play.units, { start: 'autumn_2026' });
+  if (!r.ok) return;
+  FACTORS.forEach((f) => { $('o_' + f.id).textContent = realTxt(f, r.levels[f.id]); $('s_' + f.id).style.setProperty('--p', (10 - play.units[f.id]) * 10 + '%'); });
+  paint(stateFromRun(run(r.config), Infinity));
+  const total = count(shown), d = total - count(stateAt(LAST));
+  $('delta').innerHTML = d === 0 ? 'Так само, як восени.' : `На ${Math.abs(d)} ${d < 0 ? 'менше' : 'більше'}, ніж восени без змін.`;
+  clearTimeout(logTimer); logTimer = setTimeout(() => log('play_set ' + JSON.stringify(play.units)), 800);
+}
+
+// анкета (survey.js) бере перший екран, якщо людина ще не брала участі
+const surveyOn = window.KyivSurvey && window.KyivSurvey.init({ SESSION, ARM, versions: AB.versions, playStory, log, DEBUG, params });
+if (!surveyOn) showIntro();
+// перевірка (&reset=1 — стерти анкету в цьому браузері; &survey=0 — без анкети): ?debug=1&autoplay=1[&speed=0.2] — почати одразу; &at=end | play — одразу на екран
+if (DEBUG) {
+  if (params.get('autoplay') === '1') playStory();
+  if (params.get('at') === 'play') showPlay();
+  if (params.get('at') === 'end') { story.token++; hideCaption(); $('timeline').classList.remove('off'); setStep(LAST, false); showEnd(); }
+}
+</script>
+</body>
+</html>
