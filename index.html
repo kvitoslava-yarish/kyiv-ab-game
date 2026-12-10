@@ -126,6 +126,25 @@ body.play .side .actions{justify-content:flex-start}
 .sl output{font-weight:500;color:var(--muted);white-space:nowrap}
 .sl .ends{display:flex;justify-content:space-between;font-size:13px;color:var(--faint)}
 .sl .what{font-size:14px;line-height:1.4;color:var(--muted);margin-bottom:4px}
+/* інфо-вікно перед вільною грою і кнопка «i» */
+.info{max-width:min(560px,calc(100vw - 24px));width:100%;border:2px solid var(--ink);border-radius:0;padding:clamp(20px,4vw,32px);background:var(--land);color:var(--ink);box-shadow:8px 8px 0 var(--light)}
+.info::backdrop{background:rgba(21,25,29,.5)}
+.info h2{font:500 clamp(22px,3vw,28px)/1.2 var(--display);letter-spacing:-.02em;margin-bottom:18px}
+.info ul{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:14px}
+.info li{display:grid;grid-template-columns:44px 1fr;gap:14px;align-items:start;line-height:1.45;font-size:16px}
+.info .ic{width:44px;height:30px;display:flex;align-items:center;justify-content:center;gap:3px}
+.info .ic .sq{width:10px;height:10px;background:var(--idle)}.info .ic .sq.c{background:var(--light)}.info .ic .sq.p{background:var(--peer)}
+.info .ic .bar{width:40px;height:10px;background:linear-gradient(90deg,#4a535b 0 60%,var(--idle) 60%);position:relative}
+.info .ic .bar::after{content:"";position:absolute;left:58%;top:-6px;width:8px;height:22px;background:var(--ink)}
+.info .ic.num{font:500 17px/1 var(--display);letter-spacing:-.03em}
+.info .ic .btnic{width:34px;height:20px;border:2px solid var(--ink)}
+.info .tc{color:var(--light-ink)}.info .tp{color:var(--peer-ink)}
+.info .note{font-size:14px;color:var(--muted);margin-bottom:18px}
+.info form{display:flex}.info .btn{flex:1}
+.side .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.infobtn{flex:none;width:40px;height:40px;border:2px solid var(--ink);background:var(--land);border-radius:0;cursor:pointer;font:700 18px/1 var(--display);display:grid;place-items:center}
+.infobtn:hover{background:var(--ink);color:#fff}
+
 /* «Перейти до запитань» — окрема кнопка, закріплена внизу екрана: видно без гортання */
 .nextbar{position:fixed;z-index:6;right:clamp(16px,3vw,36px);bottom:20px}
 .nextbar .btn{box-shadow:4px 4px 0 var(--light)}
@@ -188,6 +207,17 @@ body.play.has-next .side{padding-bottom:96px}
 
   <section class="side" id="side" aria-label="Вільна гра"></section>
 </main>
+<dialog class="info" id="info" aria-labelledby="infoTitle">
+  <h2 id="infoTitle">Тепер умови змінюєте ви</h2>
+  <ul>
+    <li><span class="ic" aria-hidden="true"><i class="bar"></i></span><span><b>Чотири повзунки</b> — умови в Києві: безпека, світло й тепло, гроші й робота, житло. Ліворуч — найкраще, що було у 2022–2026 роках, праворуч — найгірше.</span></li>
+    <li><span class="ic" aria-hidden="true"><i class="sq c"></i><i class="sq p"></i><i class="sq"></i></span><span><b>Мапа</b> — ті самі 1000 людей. Посуньте повзунок, і вона одразу зміниться: <b class="tc">жовті</b> думають про виїзд через умови, <b class="tp">коралові</b> — слідом за знайомими, сірі — ні.</span></li>
+    <li><span class="ic num" aria-hidden="true">106</span><span><b>Число</b> показує, скільки людей думають про виїзд і на скільки більше чи менше, ніж восени 2026 (з цього стану ми починаємо).</span></li>
+    <li><span class="ic" aria-hidden="true"><i class="btnic"></i></span><span><b>«Повернути осінь»</b> і <b>«Поставити як улітку»</b> швидко повертають відомі умови.<span id="infoNext"> Коли завершите, натисніть <b>«Перейти до запитань»</b> унизу.</span></span></li>
+  </ul>
+  <p class="note">Це модель, а не прогноз: вона показує, як могло б бути за таких умов.</p>
+  <form method="dialog"><button class="btn main" id="infoOk">Зрозуміло, спробувати</button></form>
+</dialog>
 <div class="nextbar hidden" id="nextBar"><button class="btn main" id="toSurvey">Перейти до запитань</button></div>
 <section class="survey hidden" id="survey" aria-label="Анкета"></section>
 <p class="sr" id="srCaption" aria-live="polite"></p>
@@ -417,7 +447,7 @@ function showPlay() {
   document.body.classList.add('play');
   const startUnits = Modes.unitsOf(BASE, L_AUTUMN);
   play.units = play.units || { ...startUnits };
-  $('side').innerHTML = `<h2>А якби умови були іншими?</h2>
+  $('side').innerHTML = `<div class="head"><h2>А якби умови були іншими?</h2><button class="infobtn" id="infoBtn" aria-label="Як грати: пояснення" title="Як грати">i</button></div>
     <p class="lead">Ліворуч — найкраще, що було в Києві у 2022–2026 роках, праворуч — найгірше. Починаємо з осені 2026.</p>
     <div class="counts" id="sideCounts"></div>
     <p class="lead" id="delta"></p>
@@ -427,12 +457,20 @@ function showPlay() {
       <div class="ends" aria-hidden="true"><span>найкраще: ${realTxt(f, 100)}</span><span>найгірше: ${realTxt(f, 0)}</span></div></div>`).join('')}</div>
     <div class="actions"><button class="btn alt" id="toAutumn">Повернути осінь</button><button class="btn alt" id="toSummer">Поставити як улітку</button></div>`;
   FACTORS.forEach((f) => { $('s_' + f.id).oninput = (e) => { play.units[f.id] = 10 - Number(e.target.value); recompute(); }; });
+  $('infoBtn').onclick = () => openInfo('button');
   const hasNext = !!surveyHook();
+  $('infoNext').classList.toggle('hidden', !hasNext);
+  if (!play.infoShown) { play.infoShown = true; openInfo('auto'); }
   $('nextBar').classList.toggle('hidden', !hasNext); document.body.classList.toggle('has-next', hasNext);
   $('toAutumn').onclick = () => setUnits(startUnits);
   $('toSummer').onclick = () => setUnits(Modes.unitsOf(BASE, L_SUMMER));
   recompute();
 }
+function openInfo(why) {
+  const d = $('info'); log('info ' + why);
+  if (typeof d.showModal === 'function') { if (!d.open) d.showModal(); } else d.setAttribute('open', '');
+}
+$('info').addEventListener('close', () => { log('info_close'); $('infoBtn') && $('infoBtn').focus(); });
 function setUnits(u) { play.units = { ...u }; FACTORS.forEach((f) => { $('s_' + f.id).value = 10 - u[f.id]; }); recompute(); }
 let logTimer = null;
 function recompute() {
