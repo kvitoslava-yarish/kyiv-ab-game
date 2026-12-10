@@ -126,7 +126,15 @@ body.play .side .actions{justify-content:flex-start}
 .sl output{font-weight:500;color:var(--muted);white-space:nowrap}
 .sl .ends{display:flex;justify-content:space-between;font-size:13px;color:var(--faint)}
 .sl .what{font-size:14px;line-height:1.4;color:var(--muted);margin-bottom:4px}
-body.play .side .actions.next{padding-top:6px;border-top:1px solid var(--idle)}
+/* «Перейти до запитань» — окрема кнопка, закріплена внизу екрана: видно без гортання */
+.nextbar{position:fixed;z-index:6;right:clamp(16px,3vw,36px);bottom:20px}
+.nextbar .btn{box-shadow:4px 4px 0 var(--light)}
+body.surveying .nextbar{display:none}
+body.play.has-next .side{padding-bottom:96px}
+@media (max-width:920px){
+  .nextbar{left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--page);border-top:1px solid var(--rule)}
+  .nextbar .btn{width:100%;box-shadow:none}
+}
 
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -149,7 +157,7 @@ body.play .side .actions.next{padding-top:6px;border-top:1px solid var(--idle)}
   .side h2{font-size:22px}
   .sl .what{font-size:13px}
 }
-.debug{position:fixed;right:8px;bottom:8px;background:var(--ink);color:#fff;font-size:11px;padding:4px 8px;opacity:.75;z-index:9}
+.debug{position:fixed;left:8px;top:56px;background:var(--ink);color:#fff;font-size:11px;padding:4px 8px;opacity:.75;z-index:9}
 .hidden{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
@@ -180,6 +188,7 @@ body.play .side .actions.next{padding-top:6px;border-top:1px solid var(--idle)}
 
   <section class="side" id="side" aria-label="Вільна гра"></section>
 </main>
+<div class="nextbar hidden" id="nextBar"><button class="btn main" id="toSurvey">Перейти до запитань</button></div>
 <section class="survey hidden" id="survey" aria-label="Анкета"></section>
 <p class="sr" id="srCaption" aria-live="polite"></p>
 <div id="debug" class="debug hidden"></div>
@@ -398,7 +407,8 @@ function showEnd() {
   $('next').onclick = showPlay;
 }
 const surveyHook = () => { const h = window.KYIV_AB_HOOKS; return h && typeof h.onPlayEnd === 'function' ? h.onPlayEnd : null; };
-function toSurvey() { log('to_survey'); const hook = surveyHook(); if (hook) hook(SESSION); }
+$('toSurvey').onclick = () => toSurvey();
+function toSurvey() { $('nextBar').classList.add('hidden'); log('to_survey'); const hook = surveyHook(); if (hook) hook(SESSION); }
 
 // ---------- вільна гра: з'являється бічна панель
 const play = { units: null };
@@ -415,10 +425,10 @@ function showPlay() {
       <p class="what" id="w_${f.id}">${f.what}</p>
       <input type="range" class="cells" id="s_${f.id}" min="0" max="10" step="0.1" value="${10 - play.units[f.id]}" style="--cell:10%" aria-describedby="w_${f.id}">
       <div class="ends" aria-hidden="true"><span>найкраще: ${realTxt(f, 100)}</span><span>найгірше: ${realTxt(f, 0)}</span></div></div>`).join('')}</div>
-    <div class="actions"><button class="btn alt" id="toAutumn">Повернути осінь</button><button class="btn alt" id="toSummer">Поставити як улітку</button></div>
-    ${surveyHook() ? '<div class="actions next"><button class="btn main" id="toSurvey">Перейти до запитань</button></div>' : ''}`;
+    <div class="actions"><button class="btn alt" id="toAutumn">Повернути осінь</button><button class="btn alt" id="toSummer">Поставити як улітку</button></div>`;
   FACTORS.forEach((f) => { $('s_' + f.id).oninput = (e) => { play.units[f.id] = 10 - Number(e.target.value); recompute(); }; });
-  if ($('toSurvey')) $('toSurvey').onclick = toSurvey;
+  const hasNext = !!surveyHook();
+  $('nextBar').classList.toggle('hidden', !hasNext); document.body.classList.toggle('has-next', hasNext);
   $('toAutumn').onclick = () => setUnits(startUnits);
   $('toSummer').onclick = () => setUnits(Modes.unitsOf(BASE, L_SUMMER));
   recompute();

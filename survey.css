@@ -38,8 +38,8 @@ body.surveying .top{background:var(--page);box-shadow:0 1px 0 var(--rule)}
 
 /* варіанти */
 .opts{display:grid;gap:6px}
-.opts.row{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
-.opts.row .opt{white-space:nowrap}
+.opts.row{display:flex;flex-wrap:wrap}
+.opts.row .opt{flex:1 1 118px;white-space:nowrap}   /* довгі варіанти («Не хочу відповідати») ширшають, а не вилазять */
 .opts.extra{margin-top:6px}
 .opt{display:flex;gap:12px;align-items:flex-start;padding:13px 14px;background:var(--land);border:1.5px solid var(--edge);cursor:pointer;line-height:1.4}
 .opt:hover{border-color:var(--faint)}
