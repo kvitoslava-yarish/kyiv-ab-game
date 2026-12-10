@@ -45,7 +45,7 @@ h1,h2,p{margin:0}
 /* сцена: в історії — лише мапа і стрічка під нею; у вільній грі — мапа + панель */
 .stage{min-height:100svh;display:grid;grid-template-columns:1fr;justify-items:center;align-content:center;padding:62px clamp(12px,3vw,36px) 20px;gap:clamp(20px,3vw,48px)}
 body.play .stage{grid-template-columns:minmax(0,1.4fr) minmax(320px,.9fr);align-items:start;justify-items:stretch;align-content:start}
-@media (max-width:920px){body.play .stage{grid-template-columns:1fr}}
+@media (max-width:920px){body.play .stage{grid-template-columns:minmax(0,1fr)}}
 
 .map{position:relative;margin:0;width:min(100%,calc(100svh - 330px))}
 body.play .map{width:100%}
@@ -133,6 +133,22 @@ body.play .side .actions.next{padding-top:6px;border-top:1px solid var(--idle)}
   .link{stroke-dashoffset:0!important}
 }
 @media (max-width:600px){.top-right .tag{display:none}.caption .sub{margin-top:10px}.hours{gap:2px}.counts b{font-size:22px}}
+/* телефон, вільна гра: мапа прилипає вгорі, повзунки гортаються під нею — видно і те, й інше */
+.mapstat{display:none}
+@media (max-width:920px){
+  body.play .top{background:var(--page)}
+  body.play .stage{gap:14px;padding-top:40px}
+  body.play .map{position:sticky;top:36px;z-index:3;justify-self:center;width:min(100%,34svh,420px);padding:20px 0 8px;
+    background:var(--page);box-shadow:0 0 0 100vmax var(--page);clip-path:inset(0 -100vmax -1px);border-bottom:1px solid var(--rule)}
+  body.play .mapstat{display:flex;justify-content:center;align-items:baseline;flex-wrap:wrap;gap:2px 10px;font-size:13px;color:var(--muted);text-align:center;margin-top:4px}
+  body.play .mapstat b{font:500 20px/1 var(--display);letter-spacing:-.03em;color:var(--ink)}
+  body.play .mapstat .dl{color:var(--ink)}
+  body.play .credit{font-size:10px;text-align:center}
+  body.play .side{animation:none;gap:18px}
+  body.play #sideCounts,body.play #delta{display:none}
+  .side h2{font-size:22px}
+  .sl .what{font-size:13px}
+}
 .debug{position:fixed;right:8px;bottom:8px;background:var(--ink);color:#fff;font-size:11px;padding:4px 8px;opacity:.75;z-index:9}
 .hidden{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -147,6 +163,7 @@ body.play .side .actions.next{padding-top:6px;border-top:1px solid var(--idle)}
 <main class="stage">
   <figure class="map" id="mapWrap">
     <svg id="map" role="img" aria-labelledby="mapTitle"><title id="mapTitle">Мапа Києва: 1000 умовних людей</title></svg>
+    <div class="mapstat" id="mapStat" aria-hidden="true"></div>
     <figcaption class="credit">Мапа: © OpenStreetMap contributors</figcaption>
     <div class="caption" id="caption"><div class="box" id="captionBox"></div></div>
   </figure>
@@ -415,6 +432,7 @@ function recompute() {
   paint(stateFromRun(run(r.config), Infinity));
   const total = count(shown), d = total - count(stateAt(LAST));
   $('delta').innerHTML = d === 0 ? 'Так само, як восени.' : `На ${Math.abs(d)} ${d < 0 ? 'менше' : 'більше'}, ніж восени без змін.`;
+  $('mapStat').innerHTML = `<span><b>${total}</b> з 1000 думають про виїзд</span><span class="dl">${d === 0 ? 'як восени' : (d < 0 ? '−' : '+') + Math.abs(d) + ' до осені'}</span>`;
   clearTimeout(logTimer); logTimer = setTimeout(() => log('play_set ' + JSON.stringify(play.units)), 800);
 }
 

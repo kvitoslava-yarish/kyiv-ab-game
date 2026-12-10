@@ -66,3 +66,9 @@ textarea:focus{border-color:var(--ink)}
 .btn:disabled{opacity:.35;cursor:not-allowed;box-shadow:none;transform:none}
 .testmode{margin-top:28px;padding:12px 14px;background:#fff6cc;border-left:4px solid var(--light);font-size:15px}
 @media (max-width:600px){.cellopt span{min-height:46px;font-size:14px}.survey .submit .btn{width:100%}}
+.prose a{color:inherit;text-decoration-thickness:1px;text-underline-offset:3px}
+.help{list-style:none;padding:0;margin:0 0 16px;display:grid;gap:10px}
+.help li{padding:12px 14px;background:#fff;border:1px solid var(--rule);border-radius:6px;line-height:1.45}
+.help a[href^="tel"]{text-decoration:none;white-space:nowrap}
+.credits{margin-top:28px;padding-top:16px;border-top:1px solid var(--rule);font-size:14px;color:var(--muted,#5b6166)}
+body.surveying .pause{display:none}
